@@ -68,7 +68,7 @@
 
 ### 依赖
 
-- Windows 10/11 x64
+- Windows 10/11（x64 或 ARM64）
 - Visual Studio 2022（MSVC v143 或更高，需 C++ 桌面开发工具集）
 - CMake ≥ 3.20
 - WebView2 SDK（`Microsoft.Web.WebView2` NuGet 包）
@@ -88,13 +88,15 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel 8
 ```
 
-产物：`build\Release\StartupManager.exe`（单文件，无额外 DLL）。
+产物：uild\Release\StartupManager.exe（单文件，无额外 DLL）。
+
+ARM64 目标把 `-A x64` 换成 `-A ARM64` 即可：CMake 会按生成器平台自动挑选 SDK 里对应的 `arm64/WebView2LoaderStatic.lib`，也可用 `-DWEBVIEW2_ARCH=arm64` 显式指定。注意 ARM64 产物需在 ARM64 主机（或装了 MSVC ARM64 生成工具的机器）上构建。
 
 若 SDK 不在默认位置，可用 `-DWEBVIEW2_SDK_DIR=<path>` 指定 `build/native` 目录。
 
 ### GitHub Actions
 
-仓库内置 `.github/workflows/release.yml`：推送 `v*` 标签或手动触发时，自动拉取 WebView2 SDK、编译 x64 Release、产出 `StartupManager.exe` 与 `SHA256SUMS.txt`，并附加到 Release。
+仓库内置 `.github/workflows/release.yml`：推送 `v*` 标签或手动触发时，按矩阵并行编译 x64（`windows-latest`）与 ARM64（`windows-11-arm`）两个 Release，产出 `StartupManager-x64.exe`、`StartupManager-arm64.exe` 与合并后的 `SHA256SUMS.txt`。标签触发时由 `publish` 任务统一附加到 Release，手动触发只产出构建物。
 
 ## 接口契约
 
@@ -132,7 +134,7 @@ cmake --build build --config Release --parallel 8
 
 ## 已知限制
 
-- 仅支持 Windows x64；ARM64 / x86 需自行替换 SDK 目录与 CMake 目标平台。
+- 支持 Windows x64 与 ARM64，分架构发行各自独立的单文件二进制（不做单 EXE 双架构）；x86 可用 `-A Win32` 自行构建但未测试。
 - 计划任务的隐藏任务默认不展示，需在界面勾选「显示系统计划任务」。
 - 首次启动需初始化 WebView2 用户数据目录，会比后续热启动慢（首启含运行时冷加载）。
 - 快照格式版本为 2，跨大版本还原会做字段兼容但可能跳过无法识别的条目。
