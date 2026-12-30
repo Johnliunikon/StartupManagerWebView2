@@ -21,6 +21,39 @@ if(NOT EXISTS "${WEBVIEW2_SDK_DIR}/include/WebView2.h")
         "或通过 -DWEBVIEW2_SDK_DIR=... 指定路径。")
 endif()
 
+# ---- Target architecture (x64 / arm64 / x86) ----
+# Auto-derived from the generator platform (-A x64 / -A ARM64 / -A Win32);
+# override with -DWEBVIEW2_ARCH=arm64 when the generator does not set one.
+set(WEBVIEW2_ARCH "" CACHE STRING "WebView2 loader arch: x64 / arm64 / x86 (empty = auto)")
+
+if(NOT WEBVIEW2_ARCH)
+    if(CMAKE_GENERATOR_PLATFORM)
+        set(_arch_hint "${CMAKE_GENERATOR_PLATFORM}")
+    else()
+        set(_arch_hint "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    string(TOLOWER "${_arch_hint}" _arch_hint)
+    if(_arch_hint MATCHES "^(arm64|aarch64)$")
+        set(WEBVIEW2_ARCH arm64)
+    elseif(_arch_hint MATCHES "^(x64|amd64|x86_amd64)$")
+        set(WEBVIEW2_ARCH x64)
+    elseif(_arch_hint MATCHES "^(x86|win32|i[3-6]86)$")
+        set(WEBVIEW2_ARCH x86)
+    else()
+        message(FATAL_ERROR
+            "Cannot detect target architecture (GENERATOR_PLATFORM='${CMAKE_GENERATOR_PLATFORM}', "
+            "SYSTEM_PROCESSOR='${CMAKE_SYSTEM_PROCESSOR}'). Pass -DWEBVIEW2_ARCH=x64|arm64|x86.")
+    endif()
+    set(WEBVIEW2_ARCH "${WEBVIEW2_ARCH}" CACHE STRING "WebView2 loader arch" FORCE)
+endif()
+
+set(WEBVIEW2_LOADER_LIB "${WEBVIEW2_SDK_DIR}/${WEBVIEW2_ARCH}/WebView2LoaderStatic.lib")
+if(NOT EXISTS "${WEBVIEW2_LOADER_LIB}")
+    message(FATAL_ERROR
+        "WebView2 loader for ${WEBVIEW2_ARCH} not found: ${WEBVIEW2_LOADER_LIB}. "
+        "Make sure the SDK is fully extracted (x64 / arm64 / x86) or set -DWEBVIEW2_ARCH=...")
+endif()
+message(STATUS "Target architecture: ${WEBVIEW2_ARCH} -> ${WEBVIEW2_LOADER_LIB}")
 set(APP_SOURCES
     src/main.cpp
     src/api.cpp
@@ -54,7 +87,7 @@ if(MSVC)
 endif()
 
 target_link_libraries(StartupManager PRIVATE
-    "${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib"
+    "${WEBVIEW2_LOADER_LIB}"
     user32 gdi32 shell32 shlwapi advapi32 ole32 oleaut32 uuid windowscodecs ws2_32)
 
 set_target_properties(StartupManager PROPERTIES
