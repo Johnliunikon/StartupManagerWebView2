@@ -56,6 +56,17 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
+
+          function Emit-Annotations {
+            param([string[]]$Lines, [int]$Max = 8)
+            $tail = @($Lines | Where-Object { "$_".Trim().Length -gt 0 } | Select-Object -Last $Max)
+            foreach ($l in $tail) {
+              $t = ("$_" -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A')
+              if ($t.Length -gt 380) { $t = $t.Substring(0, 380) }
+              Write-Output "::error::$t"
+            }
+          }
+
           cmake --version
           $gens = (cmake --help) -join "`n"
 
@@ -70,21 +81,20 @@ jobs:
           }
           $cmakeArgs += "-DWEBVIEW2_SDK_DIR=$sdk"
 
-          Write-Host ("cmake " + ($cmakeArgs -join ' '))
-          & cmake @cmakeArgs
+          $cmdLine = "cmake " + ($cmakeArgs -join ' ')
+          Write-Host $cmdLine
+          $out = & cmake @cmakeArgs 2>&1 | ForEach-Object { "$_" }
           $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          Set-Content -Path 'configure.log' -Value $out -Encoding UTF8
 
           if ($code -ne 0) {
-            Write-Host '::group::CMake configure diagnostics'
-            Write-Host "sdk dir: $sdk"
-            if (Test-Path $sdk) {
-              Get-ChildItem -Path $sdk -Depth 1 | Select-Object -ExpandProperty FullName | Write-Host
-            } else {
-              Write-Host 'sdk dir missing'
+            $sdkCount = if (Test-Path $sdk) { (Get-ChildItem -Path $sdk -Recurse -File | Measure-Object).Count } else { -1 }
+            Write-Output "::error::cmake exit code $code ; generator used: $(if ($gens -match 'Visual Studio 17 2022') { 'VS17-2022' } else { 'auto' }) ; sdk files: $sdkCount"
+            Emit-Annotations -Lines $out -Max 8
+            if (Test-Path 'build/CMakeFiles/CMakeConfigureLog.yaml') {
+              Emit-Annotations -Lines (Get-Content 'build/CMakeFiles/CMakeConfigureLog.yaml' -Tail 240) -Max 6
             }
-            if (Test-Path 'build/CMakeFiles/CMakeError.log') { Write-Host '--- CMakeError.log ---'; Get-Content 'build/CMakeFiles/CMakeError.log' -Tail 120 | Write-Host }
-            if (Test-Path 'build/CMakeFiles/CMakeOutput.log') { Write-Host '--- CMakeOutput.log (tail) ---'; Get-Content 'build/CMakeFiles/CMakeOutput.log' -Tail 40 | Write-Host }
-            Write-Host '::endgroup::'
             throw "cmake configure failed with exit code $code"
           }
 
