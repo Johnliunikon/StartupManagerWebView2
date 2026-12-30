@@ -57,46 +57,45 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
 
-          function Emit-Annotations {
-            param([string[]]$Lines, [int]$Max = 8)
-            $tail = @($Lines | Where-Object { "$_".Trim().Length -gt 0 } | Select-Object -Last $Max)
-            foreach ($l in $tail) {
-              $t = ("$_" -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A')
-              if ($t.Length -gt 380) { $t = $t.Substring(0, 380) }
-              Write-Output "::error::$t"
-            }
-          }
-
+          $sdk = (Join-Path $env:GITHUB_WORKSPACE 'third_party/webview2/build/native').Replace('\', '/')
           cmake --version
-          $gens = (cmake --help) -join "`n"
 
-          $sdk = Join-Path $env:GITHUB_WORKSPACE 'third_party/webview2/build/native'
-          $sdk = $sdk.Replace('\', '/')
+          $plainArgs = @('-S', '.', '-B', 'build', '-A', $env:BUILD_ARCH, "-DWEBVIEW2_SDK_DIR=$sdk")
+          $vs17Args  = @('-S', '.', '-B', 'build', '-A', $env:BUILD_ARCH, '-G', 'Visual Studio 17 2022', "-DWEBVIEW2_SDK_DIR=$sdk")
+          $attempts  = @(
+            @{ name = 'auto';       args = $plainArgs },
+            @{ name = 'vs17-2022';  args = $vs17Args }
+          )
 
-          $cmakeArgs = @('-S', '.', '-B', 'build', '-A', $env:BUILD_ARCH)
-          if ($gens -match 'Visual Studio 17 2022') {
-            $cmakeArgs += @('-G', 'Visual Studio 17 2022')
-          } else {
-            Write-Host 'Visual Studio 17 2022 generator not found; letting CMake pick the highest available.'
-          }
-          $cmakeArgs += "-DWEBVIEW2_SDK_DIR=$sdk"
+          $ok = $null
+          foreach ($a in $attempts) {
+            if (Test-Path 'build') { Remove-Item 'build' -Recurse -Force -ErrorAction SilentlyContinue }
+            Remove-Item 'cfg_out.txt', 'cfg_err.txt' -Force -ErrorAction SilentlyContinue
 
-          $cmdLine = "cmake " + ($cmakeArgs -join ' ')
-          Write-Host $cmdLine
-          $out = & cmake @cmakeArgs 2>&1 | ForEach-Object { "$_" }
-          $code = $LASTEXITCODE
-          $out | ForEach-Object { Write-Host $_ }
-          Set-Content -Path 'configure.log' -Value $out -Encoding UTF8
+            $argLine = ($a.args | ForEach-Object { if ("$_" -match '\s') { '"' + $_ + '"' } else { "$_" } }) -join ' '
+            Write-Host "cmake $argLine"
+            $proc = Start-Process -FilePath 'cmake' -ArgumentList $argLine -NoNewWindow -Wait -PassThru `
+                      -RedirectStandardOutput 'cfg_out.txt' -RedirectStandardError 'cfg_err.txt'
 
-          if ($code -ne 0) {
-            $sdkCount = if (Test-Path $sdk) { (Get-ChildItem -Path $sdk -Recurse -File | Measure-Object).Count } else { -1 }
-            Write-Output "::error::cmake exit code $code ; generator used: $(if ($gens -match 'Visual Studio 17 2022') { 'VS17-2022' } else { 'auto' }) ; sdk files: $sdkCount"
-            Emit-Annotations -Lines $out -Max 8
-            if (Test-Path 'build/CMakeFiles/CMakeConfigureLog.yaml') {
-              Emit-Annotations -Lines (Get-Content 'build/CMakeFiles/CMakeConfigureLog.yaml' -Tail 240) -Max 6
+            $lines = @()
+            if (Test-Path 'cfg_out.txt') { $lines += Get-Content 'cfg_out.txt' }
+            if (Test-Path 'cfg_err.txt') { $lines += Get-Content 'cfg_err.txt' }
+            $lines | ForEach-Object { Write-Host $_ }
+            Write-Host "attempt=$($a.name) exit=$($proc.ExitCode) output-lines=$($lines.Count)"
+            Write-Output "::error::attempt=$($a.name) exit=$($proc.ExitCode) output-lines=$($lines.Count) sdk=$sdk"
+
+            if ($proc.ExitCode -eq 0) { $ok = $a.name; break }
+
+            $tail = @($lines | Where-Object { "$_".Trim().Length -gt 0 } | Select-Object -Last 3)
+            foreach ($l in $tail) {
+              $s = ("$l" -replace '%', '%25' -replace "`r", '')
+              if ($s.Length -gt 350) { $s = $s.Substring(0, 350) }
+              Write-Output "::error::[$($a.name)] $s"
             }
-            throw "cmake configure failed with exit code $code"
           }
+
+          if (-not $ok) { throw 'cmake configure failed for every generator attempt' }
+          Write-Host "configure succeeded via $ok"
 
       - name: Build
         shell: pwsh
