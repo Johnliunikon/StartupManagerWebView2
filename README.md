@@ -1,6 +1,6 @@
 # 开机自启动管理器 · StartupManager
 
-面向 Windows 的**极致轻量化**开机自启动项管理器：C++ Win32 原生后端 + 系统 WebView2 内核，单文件 `StartupManager.exe` 仅 **0.462 MB**（484,352 字节，内含 11 尺寸应用图标），不携带 Chromium、不携带 Node.js 运行时。
+面向 Windows 的**极致轻量化**开机自启动项管理器：C++ Win32 原生后端 + 系统 WebView2 内核，单文件 `StartupManager.exe` 仅 **0.462 MB**（484,352 字节，内含 11 尺寸应用图标），不携带 Chromium、不携带 Node.js 运行时。这个是我用腾讯的 Marvis 直接做的，它来上传的，除了这句话，我没有动任何的东西。，我没有做任何的代码，我只对它提了修改建议。然后底下图片上面的AI生成是Marvis产出图片都会有的一个标志，但是确实是软件的截屏。
 
 > 同一套前端界面（`assets/index.html`）此前运行在 Electron 上，安装包 72.5 MB；改用系统 WebView2 后体积降到 0.462 MB，**体积减少约 99.33%**，同时保留完整的界面与交互。
 
