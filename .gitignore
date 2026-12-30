@@ -1,0 +1,62 @@
+# ---- 构建产物 ----
+build/
+out/
+bin/
+obj/
+Release/
+Debug/
+x64/
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.obj
+*.tlog
+*.iobj
+*.ipdb
+*.lastbuildstate
+*.recipe
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.cmake
+!CMakeLists.txt
+
+# Visual Studio
+.vs/
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln
+*.suo
+*.user
+
+# ---- 第三方 SDK（体积大，由构建脚本 / CI 自动拉取）----
+third_party/
+!third_party/.gitkeep
+
+# ---- 本地运行期数据（绝不入库）----
+backups/
+icons/
+logs/
+*.log
+snapshot_*.json
+sm_boot*.log
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 临时文件 ----
+*.tmp
+*.bak
+*.orig
+temp/

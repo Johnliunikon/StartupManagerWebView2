@@ -1,0 +1,7 @@
+#include <windows.h>
+
+#define IDR_HTML 101
+#define IDI_APPICON 1
+
+IDR_HTML RCDATA "assets/index.html"
+IDI_APPICON ICON "assets/app.ico"

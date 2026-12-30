@@ -1,0 +1,105 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '可选：要发布的 tag 名称（留空则只产出构建物，不创建 Release）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  BUILD_CONFIG: Release
+  BUILD_ARCH: x64
+
+jobs:
+  build:
+    name: Build x64 Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch WebView2 SDK (NuGet)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $PWD 'third_party\webview2'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+
+          # 取 nuget.org 上最新的稳定版（跳过 preview / beta）
+          $index = Invoke-RestMethod -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/index.json'
+          $version = @($index.versions | Where-Object { $_ -notmatch '-' })[-1]
+          if (-not $version) { throw '未能从 nuget.org 解析 Microsoft.Web.WebView2 版本列表' }
+          Write-Host "WebView2 SDK version: $version"
+
+          $nupkg = Join-Path $env:RUNNER_TEMP 'webview2.nupkg'
+          $zip   = Join-Path $env:RUNNER_TEMP 'webview2.zip'
+          $url   = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg"
+          Invoke-WebRequest -Uri $url -OutFile $nupkg -UseBasicParsing
+          Copy-Item $nupkg $zip -Force
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+
+          if (-not (Test-Path (Join-Path $dest 'build\native\include\WebView2.h'))) {
+            throw 'WebView2 SDK 解压后未找到 build\native\include\WebView2.h'
+          }
+          Write-Host 'WebView2 SDK ready.'
+
+      - name: Configure (CMake)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A $env:BUILD_ARCH `
+                -DWEBVIEW2_SDK_DIR="$PWD/third_party/webview2/build/native"
+          if ($LASTEXITCODE -ne 0) { throw 'cmake configure failed' }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake --build build --config $env:BUILD_CONFIG --parallel 8
+          if ($LASTEXITCODE -ne 0) { throw 'cmake build failed' }
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $PWD 'dist'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+          $exe = Join-Path $PWD "build\$env:BUILD_CONFIG\StartupManager.exe"
+          if (-not (Test-Path $exe)) { throw "未找到构建产物: $exe" }
+          Copy-Item $exe $out -Force
+          $size = (Get-Item (Join-Path $out 'StartupManager.exe')).Length
+          Write-Host ("StartupManager.exe bytes: {0} ({1:N3} MB)" -f $size, ($size / 1MB))
+
+          # 生成 SHA-256 校验文件
+          $hash = (Get-FileHash (Join-Path $out 'StartupManager.exe') -Algorithm SHA256).Hash.ToLower()
+          "$hash  StartupManager.exe" | Out-File -FilePath (Join-Path $out 'SHA256SUMS.txt') -Encoding utf8 -NoNewline:$false
+          Write-Host "SHA256: $hash"
+          Get-Content (Join-Path $out 'SHA256SUMS.txt') | Write-Host
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StartupManager-x64-Release
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/StartupManager.exe
+            dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
