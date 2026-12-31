@@ -172,6 +172,67 @@ jobs:
           "$hash  $dstName" | Out-File -FilePath (Join-Path $out "SHA256SUMS-$env:BUILD_ARCH.txt") -Encoding utf8 -NoNewline:$false
           Write-Host "SHA256($env:BUILD_ARCH): $hash"
 
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Find-Iscc {
+            $cands = @(
+              'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+              'C:\Program Files\Inno Setup 6\ISCC.exe',
+              (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+            )
+            return @($cands | Where-Object { Test-Path $_ })[0]
+          }
+
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            Write-Host 'Inno Setup 未预装，开始静默安装...'
+            $setupExe = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+            $urls = @(
+              'https://files.jrsoftware.org/is/6/innosetup-6.7.3.exe',
+              'https://jrsoftware.org/download.php/is.exe'
+            )
+            $ok = $false
+            foreach ($u in $urls) {
+              try {
+                Write-Host "download: $u"
+                Invoke-WebRequest -Uri $u -OutFile $setupExe -UseBasicParsing -MaximumRedirection 6
+                $p = Start-Process -FilePath $setupExe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait -PassThru
+                Write-Host "installer exit=$($p.ExitCode)"
+                if ($p.ExitCode -eq 0) { $ok = $true; break }
+              } catch {
+                Write-Host "attempt failed: $($_.Exception.Message)"
+              }
+            }
+            if (-not $ok) { throw 'Inno Setup 安装失败' }
+            $iscc = Find-Iscc
+            if (-not $iscc) { throw '安装后仍未找到 ISCC.exe' }
+          }
+          Write-Host "ISCC: $iscc"
+
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF -replace '^refs/tags/v', '' } else { '0.0.0' }
+          if ($ver -notmatch '^\d+\.\d+') { $ver = '0.0.0' }
+          Write-Host "installer version: $ver"
+
+          $dist = Join-Path $PWD 'dist'
+          $exe  = Join-Path $dist "StartupManager-$env:BUILD_ARCH.exe"
+          if (-not (Test-Path $exe)) { throw "未找到待打包的 exe: $exe" }
+
+          & $iscc "/DMyTargetArch=$env:BUILD_ARCH" "/DMyAppVersion=$ver" "/DSourceExe=$exe" "/DOutputDir=$dist" 'installer\StartupManager.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败 (exit=$LASTEXITCODE)" }
+
+          $setup = Join-Path $dist "StartupManager-$env:BUILD_ARCH-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "未生成安装包: $setup" }
+          $size = (Get-Item $setup).Length
+          Write-Host ("{0} bytes: {1} ({2:N3} MB)" -f (Split-Path $setup -Leaf), $size, ($size / 1MB))
+
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "$hash  StartupManager-$env:BUILD_ARCH-Setup.exe" | Out-File -FilePath (Join-Path $dist "SHA256SUMS-$env:BUILD_ARCH.txt") -Encoding utf8 -Append
+          Write-Host "SHA256(setup/$env:BUILD_ARCH): $hash"
+          Get-ChildItem $dist -File | ForEach-Object { Write-Host ("  {0}  {1:N0} bytes" -f $_.Name, $_.Length) }
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -212,6 +273,8 @@ jobs:
           files: |
             artifacts/StartupManager-x64.exe
             artifacts/StartupManager-arm64.exe
+            artifacts/StartupManager-x64-Setup.exe
+            artifacts/StartupManager-arm64-Setup.exe
             artifacts/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

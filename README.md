@@ -1,8 +1,8 @@
 # 开机自启动管理器 · StartupManager
 
-面向 Windows 的**极致轻量化**开机自启动项管理器：C++ Win32 原生后端 + 系统 WebView2 内核，单文件 `StartupManager.exe` 仅 **0.462 MB**（484,352 字节，内含 11 尺寸应用图标），不携带 Chromium、不携带 Node.js 运行时。这个是我用腾讯的 Marvis 直接做的，它来上传的，除了这句话，我没有动任何的东西。，我没有做任何的代码，我只对它提了修改建议。然后底下图片上面的AI生成是Marvis产出图片都会有的一个标志，但是确实是软件的截屏。
+面向 Windows 的**极致轻量化**开机自启动项管理器：C++ Win32 原生后端 + 系统 WebView2 内核，单文件 `StartupManager.exe` 仅 **0.473 MB**（495,616 字节，内含 11 尺寸应用图标），不携带 Chromium、不携带 Node.js 运行时。这个是我用腾讯的 Marvis 直接做的，它来上传的，除了这句话，我没有动任何的东西。，我没有做任何的代码，我只对它提了修改建议。然后底下图片上面的AI生成是Marvis产出图片都会有的一个标志，但是确实是软件的截屏。
 
-> 同一套前端界面（`assets/index.html`）此前运行在 Electron 上，安装包 72.5 MB；改用系统 WebView2 后体积降到 0.462 MB，**体积减少约 99.33%**，同时保留完整的界面与交互。
+> 同一套前端界面（`assets/index.html`）此前运行在 Electron 上，安装包 72.5 MB；改用系统 WebView2 后体积降到 0.473 MB，**体积减少约 99.35%**，同时保留完整的界面与交互。
 
 ---
 
@@ -50,7 +50,7 @@
 
 | 指标 | 数值 |
 | --- | --- |
-| exe 体积 | 484,352 字节（0.462 MB，含 11 尺寸图标资源），Release 目录仅 1 个文件 |
+| exe 体积 | 495,616 字节（0.473 MB，含 11 尺寸图标资源），Release 目录仅 1 个文件 |
 | 冷启动窗口可见 | 中位数 544 ms（min 531 / max 1073，首次含运行时首启） |
 | 冷启动端口就绪 | 中位数 539 ms（min 529 / max 1056） |
 | 热启动窗口可见 | 中位数 544 ms（min 537 / max 546） |
@@ -88,7 +88,7 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel 8
 ```
 
-产物：uild\Release\StartupManager.exe（单文件，无额外 DLL）。
+产物：`build\Release\StartupManager.exe`（单文件，无额外 DLL）。
 
 ARM64 目标把 `-A x64` 换成 `-A ARM64` 即可：CMake 会按生成器平台自动挑选 SDK 里对应的 `arm64/WebView2LoaderStatic.lib`，也可用 `-DWEBVIEW2_ARCH=arm64` 显式指定。注意 ARM64 产物需在 ARM64 主机（或装了 MSVC ARM64 生成工具的机器）上构建。
 
@@ -96,7 +96,34 @@ ARM64 目标把 `-A x64` 换成 `-A ARM64` 即可：CMake 会按生成器平台�
 
 ### GitHub Actions
 
-仓库内置 `.github/workflows/release.yml`：推送 `v*` 标签或手动触发时，按矩阵并行编译 x64（`windows-latest`）与 ARM64（`windows-11-arm`）两个 Release，产出 `StartupManager-x64.exe`、`StartupManager-arm64.exe` 与合并后的 `SHA256SUMS.txt`。标签触发时由 `publish` 任务统一附加到 Release，手动触发只产出构建物。
+仓库内置 `.github/workflows/release.yml`：推送 `v*` 标签或手动触发时，按矩阵并行编译 x64（`windows-latest`）与 ARM64（`windows-11-arm`）两个 Release，每个架构编译出单文件 exe 后自动用 Inno Setup 打成安装包，标签触发时由 `publish` 任务统一附加到 Release：
+
+| 产物 | 说明 |
+| --- | --- |
+| `StartupManager-x64.exe` / `StartupManager-arm64.exe` | 免安装单文件，双击即用 |
+| `StartupManager-x64-Setup.exe` / `StartupManager-arm64-Setup.exe` | 安装包，含卸载项与开始菜单 / 桌面快捷方式，快捷方式与卸载项图标均取自包内 `app.ico` |
+| `SHA256SUMS.txt` | 上述四个产物合并的校验和 |
+
+手动触发只产出构建物（artifact），不创建 Release。
+
+### 安装包
+
+安装包由 Inno Setup 6 脚本 `installer/StartupManager.iss` 生成，安装时把 `StartupManager.exe` 与 `assets/app.ico` 一并落盘：
+
+- 安装目录：默认 `%ProgramFiles%\StartupManager`，写入需要管理员权限
+- 快捷方式：开始菜单（含卸载入口）+ 桌面（可选勾选），图标取自包内 `app.ico`
+- 卸载项：在「程序和功能」中显示应用图标
+- 前置检查：未检测到 WebView2 Runtime 时给出提示，可继续安装（Win11 已内置，Win10 需装 Evergreen Runtime）
+- 架构限定：x64 包放行 x64 与 ARM64 上的 x64 模拟环境，ARM64 包仅放行 ARM64
+
+本地自行打包（需先备好 exe 与 Inno Setup 6）：
+
+```bat
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" ^
+  /DMyTargetArch=x64 /DMyAppVersion=1.1.1 ^
+  /DSourceExe=dist\StartupManager-x64.exe /DOutputDir=dist ^
+  installer\StartupManager.iss
+```
 
 ## 接口契约
 
@@ -154,7 +181,11 @@ ARM64 目标把 `-A x64` 换成 `-A ARM64` 即可：CMake 会按生成器平台�
 │  ├─ util.cpp           # 路径、编码、时间等工具
 │  └─ common.h           # 公共结构体与声明
 ├─ assets/index.html     # 界面（编译进 exe 的 RCDATA）
+├─ assets/app.ico        # 应用图标（编译进 exe；安装包内用于快捷方式与卸载项）
+├─ assets/icons/         # 首字母兜底图标（23 个 PNG）
 ├─ app.rc                # 资源脚本
+├─ installer/StartupManager.iss  # Inno Setup 安装包脚本
+├─ docs/                 # README 截图
 ├─ CMakeLists.txt
 ├─ .github/workflows/release.yml
 ├─ .gitignore
