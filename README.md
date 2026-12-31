@@ -120,7 +120,7 @@ ARM64 目标把 `-A x64` 换成 `-A ARM64` 即可：CMake 会按生成器平台�
 
 ```bat
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" ^
-  /DMyTargetArch=x64 /DMyAppVersion=1.1.1 ^
+  /DMyTargetArch=x64 /DMyAppVersion=1.0.0 ^
   /DSourceExe=dist\StartupManager-x64.exe /DOutputDir=dist ^
   installer\StartupManager.iss
 ```

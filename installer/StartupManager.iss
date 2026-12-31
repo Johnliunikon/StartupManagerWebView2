@@ -1,10 +1,10 @@
 ; StartupManager Inno Setup script
 ; 编译示例（x64）:
-;   ISCC.exe /DMyTargetArch=x64 /DMyAppVersion=1.1.1 /DSourceExe=..\dist\StartupManager-x64.exe
+;   ISCC.exe /DMyTargetArch=x64 /DMyAppVersion=1.0.0 /DSourceExe=..\dist\StartupManager-x64.exe
 ; 图标（assets\app.ico）随安装包一起落盘，用于开始菜单/桌面快捷方式与卸载项。
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.1"
+  #define MyAppVersion "1.0.0"
 #endif
 
 #ifndef MyTargetArch
