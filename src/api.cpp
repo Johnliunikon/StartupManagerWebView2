@@ -153,6 +153,20 @@ ApiResponse HandleApi(const std::string& method, const std::wstring& pq, const s
         return r;
     }
 
+    // 状态变更接口只接受 POST：GET 等方法一律 405，
+    // 避免 <img src> 这类简单请求触发保存/还原/提权/关闭。
+    static const wchar_t* kPostOnly[] = {L"/api/toggle", L"/api/apply", L"/api/icons",
+                                         L"/api/backup", L"/api/restore", L"/api/reveal",
+                                         L"/api/elevate", L"/api/shutdown"};
+    for (const wchar_t* pth : kPostOnly) {
+        if (path == pth && method != "POST") {
+            r.status = 405;
+            r.headers = "Allow: POST\r\nCache-Control: no-store\r\n";
+            r.body = JsonError(L"该接口只接受 POST", 405);
+            return r;
+        }
+    }
+
     if (path == L"/api/info") {
         r.body = std::string("{\"ok\":true,\"isAdmin\":") + (ProcessIsElevated() ? "true" : "false") +
                  ",\"port\":" + std::to_string(g_serverPort) + ",\"node\":\"\",\"runtime\":\"C++ Win32 + WebView2\"" +
@@ -220,16 +234,18 @@ ApiResponse HandleApi(const std::string& method, const std::wstring& pq, const s
             std::string entry = "{\"id\":\"" + JsonEscW(changes[i].id) + "\"";
             auto found = byId.find(changes[i].id);
             if (found == byId.end()) {
-                entry += ",\"enabled\":false";
-                entry += ",\"error\":\"未找到该项目，可能已被移除或正在被其他程序修改\"}";
+                entry += ",\"ok\":false,\"enabled\":false";
+                entry += ",\"error\":\"未找到该项目，可能已被移除或正在被其他程序修改\"";
                 failCount++;
             } else {
                 std::wstring err;
                 bool ok = SetItemState(found->second, changes[i].enable, err);
                 if (ok) {
+                    entry += ",\"ok\":true";
                     entry += std::string(",\"enabled\":") + (changes[i].enable ? "true" : "false");
                     okCount++;
                 } else {
+                    entry += ",\"ok\":false";
                     entry += std::string(",\"enabled\":") + (found->second.enabled ? "true" : "false");
                     entry += ",\"error\":\"" + JsonEscW(err) + "\"";
                     failCount++;

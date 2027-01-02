@@ -20,7 +20,7 @@ volatile bool g_exitRequested = false;
 static HWND g_hwnd = nullptr;
 static ICoreWebView2Controller* g_controller = nullptr;
 
-bool HttpServerStart(const std::wstring& htmlAsset, unsigned short& outPort);
+bool HttpServerStart(const std::wstring& htmlAsset, unsigned short& outPort, std::wstring& outToken);
 void HttpServerStop();
 
 void RequestAppExit() {
@@ -164,7 +164,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow) 
     std::wstring html = LoadHtmlResource();
 
     unsigned short port = 0;
-    if (!HttpServerStart(html, port)) {
+    std::wstring authToken;
+    if (!HttpServerStart(html, port, authToken)) {
         MessageBoxW(nullptr, L"本地服务启动失败，无法监听回环端口。", L"启动失败", MB_ICONERROR | MB_OK);
         return 1;
     }
@@ -192,7 +193,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow) 
 
     std::wstring userData = JoinPath(DataDir(), L"WebView2");
     EnsureDir(userData);
-    std::wstring url = L"http://127.0.0.1:" + std::to_wstring(port) + L"/";
+    // token 只经初始 URL 注入本机 WebView，前端读出后放进 API 请求头
+    std::wstring url = L"http://127.0.0.1:" + std::to_wstring(port) + L"/?t=" + authToken;
     CreateWebView(g_hwnd, url, userData);
 
     MSG msg;

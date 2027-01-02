@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(StartupManagerWebView2 VERSION 2.0.0 LANGUAGES CXX RC)
+project(StartupManagerWebView2 VERSION 1.0.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -88,7 +88,7 @@ endif()
 
 target_link_libraries(StartupManager PRIVATE
     "${WEBVIEW2_LOADER_LIB}"
-    user32 gdi32 shell32 shlwapi advapi32 ole32 oleaut32 uuid windowscodecs ws2_32)
+    user32 gdi32 shell32 shlwapi advapi32 ole32 oleaut32 uuid windowscodecs ws2_32 bcrypt)
 
 set_target_properties(StartupManager PROPERTIES
     OUTPUT_NAME "StartupManager"

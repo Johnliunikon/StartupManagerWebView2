@@ -606,7 +606,16 @@
   var listWrap = $('listWrap');
 
   /* ---------- 基础工具 ---------- */
+  // 本次启动的随机 token 由宿主经初始 URL 注入，所有 API 请求必须带上
+  var AUTH_TOKEN = '';
+  try { AUTH_TOKEN = new URLSearchParams(location.search).get('t') || ''; } catch (e) { AUTH_TOKEN = ''; }
   function api(pathname, opts) {
+    opts = opts || {};
+    var headers = {};
+    var src = opts.headers || {};
+    Object.keys(src).forEach(function (k) { headers[k] = src[k]; });
+    if (AUTH_TOKEN) headers['X-Auth-Token'] = AUTH_TOKEN;
+    opts.headers = headers;
     return fetch(pathname, opts).then(function (r) {
       return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; });
     });
@@ -698,7 +707,7 @@
 
   /* ---------- 心跳 ---------- */
   setInterval(function () {
-    fetch('/api/ping', { method: 'POST' }).catch(function () {});
+    fetch('/api/ping', { method: 'POST', headers: AUTH_TOKEN ? { 'X-Auth-Token': AUTH_TOKEN } : {} }).catch(function () {});
   }, 4000);
 
   /* ---------- 渲染 ---------- */
@@ -773,7 +782,7 @@
     var avatarHtml;
     if (ikey && !state.iconFail[ikey]) {
       avatarHtml = '<div class="avatar has-icon ' + avatarCls + '">' +
-        '<img src="/api/icon?k=' + encodeURIComponent(ikey) + '" alt="" data-initial="' + esc(initial(it.name)) +
+        '<img src="/api/icon?k=' + encodeURIComponent(ikey) + '&t=' + encodeURIComponent(AUTH_TOKEN) + '" alt="" data-initial="' + esc(initial(it.name)) +
         '" onerror="iconFallback(this)" draggable="false" /></div>';
     } else {
       avatarHtml = '<div class="avatar ' + avatarCls + '">' + esc(initial(it.name)) + '</div>';
@@ -977,7 +986,7 @@
     ids = ids.filter(function (id) { return Object.prototype.hasOwnProperty.call(state.pending, id); });
     if (!ids.length || state.saving) return Promise.resolve();
     var total = ids.length;
-    var done = 0, okCount = 0, fails = [];
+    var done = 0, okCount = 0, fails = [], failIds = [];
     var t0 = Date.now();
     var batched = total > BATCH_MAX_ITEMS;
     state.saving = true;
@@ -989,6 +998,7 @@
     function fail(id, why) {
       var it = findItem(id);
       fails.push(((it && it.name) || id) + '（' + why + '）');
+      if (failIds.indexOf(id) < 0) failIds.push(id);
       var want = !!state.pending[id];
       state.pending[id] = want;
     }
@@ -1038,7 +1048,7 @@
       state.saving = false;
       if ($('saveBtnText')) $('saveBtnText').textContent = '保存变更';
       listWrap.style.pointerEvents = '';
-      state.failed = fails.slice();
+      state.failed = failIds.slice();  // 存 id, 供 retryFailed 过滤重试
       setProgress(total, total);
       renderStats();
       render();
